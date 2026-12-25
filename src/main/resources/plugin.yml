@@ -1,0 +1,14 @@
+name: SimpleAC
+version: '1.0'
+main: me.simpleac.SimpleAC
+api-version: '1.21'
+commands:
+  acunban:
+    description: Unban a player and reset their offences
+    usage: /acunban <name>
+    permission: simpleac.admin
+permissions:
+  simpleac.admin:
+    default: op
+  simpleac.bypass:
+    default: false
