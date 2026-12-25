@@ -7,6 +7,15 @@ commands:
     description: Unban a player and reset their offences
     usage: /acunban <name>
     permission: simpleac.admin
+  checkban:
+    description: Show a player's ban status
+    usage: /checkban <name>
+    permission: simpleac.admin
+  aclist:
+    description: List active anticheat bans
+    usage: /aclist
+    aliases: [listban]
+    permission: simpleac.admin
 permissions:
   simpleac.admin:
     default: op
