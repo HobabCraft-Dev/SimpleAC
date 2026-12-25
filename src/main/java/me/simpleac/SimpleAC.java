@@ -175,13 +175,47 @@ public class SimpleAC extends JavaPlugin implements Listener {
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (command.getName().equalsIgnoreCase("aclist")) {
+            listBans(sender);
+            return true;
+        }
         if (args.length != 1) return false;
+        if (command.getName().equalsIgnoreCase("checkban")) {
+            checkBan(sender, args[0]);
+            return true;
+        }
         synchronized (this) {
             data.set(args[0].toLowerCase(Locale.ROOT), null);
         }
         save();
         sender.sendMessage("Unbanned " + args[0]);
         return true;
+    }
+
+    private long minutesLeft(String key) {
+        long left = data.getLong(key + ".until", 0) - System.currentTimeMillis();
+        return left > 0 ? (left + 59_999) / 60_000 : 0;
+    }
+
+    private synchronized void checkBan(CommandSender sender, String name) {
+        String key = name.toLowerCase(Locale.ROOT);
+        long left = minutesLeft(key);
+        sender.sendMessage(name + (left > 0
+                ? " is banned for " + left + " more minute(s): " + data.getString(key + ".reason")
+                : " is not banned."));
+        sender.sendMessage("Offences - creative: " + data.getInt(key + ".creative")
+                + ", fly: " + data.getInt(key + ".fly"));
+    }
+
+    private synchronized void listBans(CommandSender sender) {
+        int count = 0;
+        for (String key : data.getKeys(false)) {
+            long left = minutesLeft(key);
+            if (left == 0) continue;
+            sender.sendMessage("- " + key + " : " + left + " min (" + data.getString(key + ".reason") + ")");
+            count++;
+        }
+        sender.sendMessage("Total active bans: " + count);
     }
 
     private synchronized void save() {
