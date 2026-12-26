@@ -2,6 +2,10 @@ package me.simpleac;
 
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextDecoration;
+import org.bukkit.BanEntry;
+import org.bukkit.BanList;
+import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.World;
@@ -23,6 +27,7 @@ import org.bukkit.util.BoundingBox;
 import java.io.File;
 import java.io.IOException;
 import java.util.*;
+import java.util.concurrent.ThreadLocalRandom;
 
 public class SimpleAC extends JavaPlugin implements Listener {
 
@@ -58,7 +63,7 @@ public class SimpleAC extends JavaPlugin implements Listener {
                 creative.remove(p.getUniqueId());
             } else if (creative.merge(p.getUniqueId(), 1, Integer::sum) >= CREATIVE_LIMIT) {
                 p.setGameMode(GameMode.SURVIVAL); // so they don't come back in creative
-                punish(p, "creative", CREATIVE_MINUTES, "Creative mode is not allowed");
+                punish(p, "creative", CREATIVE_MINUTES);
             }
         }
     }
@@ -82,7 +87,7 @@ public class SimpleAC extends JavaPlugin implements Listener {
             air.computeIfPresent(id, (k, v) -> Math.max(0, v - 5)); // falling
         } else if (air.merge(id, 1, Integer::sum) >= FLY_LIMIT) {
             air.remove(id);
-            punish(p, "fly", FLY_MINUTES, "Flying is not allowed");
+            punish(p, "fly", FLY_MINUTES);
         }
     }
 
@@ -140,7 +145,8 @@ public class SimpleAC extends JavaPlugin implements Listener {
 
     // ---------- bans ----------
 
-    private void punish(Player p, String kind, long[] minutes, String reason) {
+    private void punish(Player p, String kind, long[] minutes) {
+        String reason = randomReason(kind);
         String key = p.getName().toLowerCase(Locale.ROOT);
         int offences = data.getInt(key + "." + kind, 0);
         long length = minutes[Math.min(offences, minutes.length - 1)];
@@ -156,7 +162,7 @@ public class SimpleAC extends JavaPlugin implements Listener {
     }
 
     private Component message(String reason, long minutes) {
-        return Component.text(reason + "\nBanned for " + minutes + " minute(s)", NamedTextColor.RED);
+        return Component.text(smallCaps(reason) + "\nBanned for " + minutes + " minute(s)", NamedTextColor.RED);
     }
 
     @EventHandler
@@ -197,14 +203,45 @@ public class SimpleAC extends JavaPlugin implements Listener {
         return left > 0 ? (left + 59_999) / 60_000 : 0;
     }
 
+    // shows anticheat bans and normal server bans (/ban)
     private synchronized void checkBan(CommandSender sender, String name) {
         String key = name.toLowerCase(Locale.ROOT);
-        long left = minutesLeft(key);
-        sender.sendMessage(name + (left > 0
-                ? " is banned for " + left + " more minute(s): " + data.getString(key + ".reason")
-                : " is not banned."));
-        sender.sendMessage("Offences - creative: " + data.getInt(key + ".creative")
-                + ", fly: " + data.getInt(key + ".fly"));
+        String reason = null;
+        if (minutesLeft(key) > 0) {
+            reason = data.getString(key + ".reason", "Banned by anticheat");
+        } else {
+            BanList<?> list = Bukkit.getBanList(BanList.Type.NAME);
+            BanEntry<?> entry = list.getBanEntry(name);
+            if (entry != null && (entry.getExpiration() == null || entry.getExpiration().after(new Date()))) {
+                reason = entry.getReason() == null ? "No reason given" : entry.getReason();
+            }
+        }
+        if (reason != null) {
+            sender.sendMessage(Component.text("BANNED! ", NamedTextColor.RED, TextDecoration.BOLD)
+                    .append(Component.text(smallCaps(reason), NamedTextColor.WHITE)
+                            .decoration(TextDecoration.BOLD, false)));
+        } else {
+            sender.sendMessage(Component.text("SAFE ", NamedTextColor.GREEN, TextDecoration.BOLD)
+                    .append(Component.text(smallCaps("He/she hasn't done anything"), NamedTextColor.WHITE)
+                            .decoration(TextDecoration.BOLD, false)));
+        }
+    }
+
+    private String smallCaps(String text) {
+        String small = "ᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘǫʀꜱᴛᴜᴠᴡxʏᴢ";
+        StringBuilder out = new StringBuilder();
+        for (char c : text.toCharArray()) {
+            char lower = Character.toLowerCase(c);
+            out.append(lower >= 'a' && lower <= 'z' ? small.charAt(lower - 'a') : c);
+        }
+        return out.toString();
+    }
+
+    private String randomReason(String kind) {
+        List<String> options = kind.equals("fly")
+                ? List.of("Got banned for flying", "Tried to fly and got banned")
+                : List.of("Tried to use creative and got banned", "Used creative and got banned");
+        return options.get(ThreadLocalRandom.current().nextInt(options.size()));
     }
 
     private synchronized void listBans(CommandSender sender) {
